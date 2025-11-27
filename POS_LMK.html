@@ -1,0 +1,1899 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>La Markesina Fast Food - Order System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              'brand-light': '#FFFFFF',
+              'brand-dark': '#1A1A1A',
+              'brand-card': '#F9FAFB',
+              'brand-red': '#E53935',
+              'brand-secondary-text': '#6B7280',
+            },
+            fontFamily: {
+              sans: ['Poppins', 'sans-serif'],
+            },
+            animation: {
+              'fade-in-right': 'fade-in-right 0.5s ease-out forwards',
+              'pop-in': 'pop-in 0.3s ease-out forwards',
+            },
+            keyframes: {
+              'fade-in-right': {
+                '0%': { opacity: '0', transform: 'translateX(20px)' },
+                '100%': { opacity: '1', transform: 'translateX(0)' },
+              },
+              'pop-in': {
+                '0%': { opacity: '0', transform: 'scale(0.5)' },
+                '100%': { opacity: '1', transform: 'scale(1)' },
+              },
+            },
+          },
+        },
+      }
+    </script>
+
+    <!-- React & ReactDOM & Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script type="importmap">
+{
+  "imports": {
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+    "react/": "https://aistudiocdn.com/react@^19.2.0/",
+    "react": "https://aistudiocdn.com/react@^19.2.0"
+  }
+}
+</script>
+</head>
+  <body class="bg-brand-card">
+    <div id="root"></div>
+
+    <script type="text/babel" data-presets="react,typescript">
+      const { useState, useEffect, useCallback, useMemo, useRef } = React;
+
+      // --- TYPES ---
+      interface Product {
+          id: string;
+          name: string;
+          salePrice: number;
+          costPrice: number;
+          category: string;
+          extras?: Extra[];
+      }
+
+      interface Extra {
+          name: string;
+          price: number;
+          cost: number;
+      }
+
+      interface OrderItem {
+          id: string;
+          name: string;
+          qty: number;
+          unit_price: number;
+          unit_cost: number;
+          extras: Extra[];
+      }
+
+      type PaymentMethod = 'Efectivo' | 'Transferencia';
+      type OrderStatus = 'pending' | 'completed' | 'cancelled';
+      type DiscountType = 'fixed' | 'percentage';
+
+      interface Order {
+          apiKey: string,
+          timestamp: string;
+          orderId: string;
+          customer: string;
+          phone: string;
+          address: string;
+          products: OrderItem[];
+          subtotal: number;
+          tax: number;
+          total: number;
+          payment_method: PaymentMethod;
+          notes: string;
+          status: OrderStatus;
+          discount?: number;
+          discountType?: DiscountType;
+          deliveryFee?: number;
+      }
+
+      interface CustomerDetails {
+          name: string;
+          phone: string;
+          address: string;
+          isPickup: boolean;
+      }
+
+      interface ToastInfo {
+          id: number;
+          message: string;
+          type: 'success' | 'error';
+      }
+
+      interface InventoryItem {
+          id: string;
+          name: string;
+          stock: number;
+          lowStockThreshold: number;
+          unit: string;
+      }
+
+      // --- CONSTANTS ---
+      const DELIVERY_FEE = 100;
+      const TAX_RATE = 0;
+
+      const PRODUCTS: Product[] = [
+          {
+              id: 'klasicap',
+              name: 'Klasica con papas',
+              salePrice: 200,
+              costPrice: 150,
+              category: 'Hamburguesas',
+              extras: [
+                  { name: 'Queso Extra', price: 30, cost: 15 },
+                  { name: 'Tocineta', price: 50, cost: 25 },
+              ]
+          },
+          {
+              id: 'klasicasp',
+              name: 'Klasica sin papas',
+              salePrice: 150,
+              costPrice: 150,
+              category: 'Hamburguesas',
+              extras: [
+                  { name: 'Queso Extra', price: 30, cost: 15 },
+                  { name: 'Tocineta', price: 50, cost: 25 },
+              ]
+          },
+          {
+              id: 'doble',
+              name: 'Doble Carne',
+              salePrice: 250,
+              costPrice: 175,
+              category: 'Hamburguesas',
+              extras: [
+                  { name: 'Queso Extra', price: 30, cost: 15 },
+                  { name: 'Tocineta', price: 50, cost: 25 },
+              ]
+          },
+          {
+              id: 'yolanda',
+              name: 'La Yolanda',
+              salePrice: 350,
+              costPrice: 250,
+              category: 'Hamburguesas',
+              extras: [
+                  { name: 'Queso Extra', price: 30, cost: 15 },
+                  { name: 'Tocineta', price: 50, cost: 25 },
+              ]
+          },
+          {
+              id: 'burropollo',
+              name: 'Burrito de Pollo',
+              salePrice: 90,
+              costPrice: 75,
+              category: 'Burritos',
+          },
+          {
+              id: 'burrores',
+              name: 'Burrito de Res',
+              salePrice: 100,
+              costPrice: 80,
+              category: 'Burritos',
+          },
+          {
+              id: 'sandwichjyq',
+              name: 'Sandwich Jamon y Queso',
+              salePrice: 80,
+              costPrice: 60,
+              category: 'Sandwich',
+              extras: [
+                  { name: 'Huevo', price: 20, cost: 10 },
+                  { name: 'Queso Extra', price: 30, cost: 15 },
+              ]
+          },
+          {
+              id: 'sandwichjqh',
+              name: 'Sandwich Jamon Queso y Huevo',
+              salePrice: 100,
+              costPrice: 70,
+              category: 'Sandwich',
+              extras: [
+                   { name: 'Queso Extra', price: 30, cost: 15 },
+              ]
+          },
+          {
+              id: 'jugont',
+              name: 'Jugos Naturales',
+              salePrice: 50,
+              costPrice: 40,
+              category: 'Jugos',
+          },
+          {
+              id: 'svpapa',
+              name: 'Servicio de Papas Fritas',
+              salePrice: 100,
+              costPrice: 50,
+              category: 'Acompañantes',
+          },
+      ];
+
+      // --- ICONS ---
+      const PlusIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+      );
+
+      const MinusIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 12h-15" />
+          </svg>
+      );
+
+      const CheckCircleIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+      );
+
+      const XCircleIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+      );
+
+      const LogoIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className || "w-6 h-6"}>
+            <path fillRule="evenodd" d="M12.963 2.286a.75.75 0 00-1.071 1.071L12 3.428 8.03 7.4a.75.75 0 001.071 1.071l3.939-3.94-1.07-1.07z" clipRule="evenodd" />
+            <path d="M12 21a9 9 0 100-18 9 9 0 000 18zm.75-11.25a.75.75 0 00-1.5 0v5.25a.75.75 0 001.5 0v-5.25z" />
+            <path d="M12 7.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
+          </svg>
+      );
+
+      const XMarkIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+      );
+
+      const HistoryIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+      );
+
+      const ClipboardDocumentListIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25zM6.75 12h.008v.008H6.75V12zm0 3h.008v.008H6.75V15zm0 3h.008v.008H6.75V18z" />
+          </svg>
+      );
+
+      const ExclamationTriangleIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+          </svg>
+      );
+
+      const ArrowPathIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0011.664 0l3.181-3.183m-3.181-3.182l-3.182 3.182a8.25 8.25 0 01-11.664 0l-3.182-3.182m3.182-3.182l3.181 3.182m0 0h-4.992m4.992 0v-4.993" />
+          </svg>
+      );
+
+      const WifiIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.136 11.886a8.25 8.25 0 0111.664 0M12 18.75h.008v.008H12v-.008z" />
+          </svg>
+      );
+
+      const BellIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+          </svg>
+      );
+
+      const PencilSquareIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
+          </svg>
+      );
+
+      const Cog6ToothIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-1.008 1.11-1.226.55-.218 1.19-.218 1.74 0 .55.218 1.02.684 1.11 1.226l.096.572a3.75 3.75 0 01-1.099 4.316l-1.04 1.04a.75.75 0 00-1.06 0l-1.04-1.04a3.75 3.75 0 01-1.099-4.316l.096-.572zM15.75 9a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM21.75 12a9.75 9.75 0 11-19.5 0 9.75 9.75 0 0119.5 0z" />
+          </svg>
+      );
+
+      const InformationCircleIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+          </svg>
+      );
+
+      const EyeIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.432 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+      );
+
+      const EyeSlashIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.243 4.243L6.228 6.228" />
+          </svg>
+      );
+
+      const ArrowTopRightOnSquareIcon = ({ className }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className || "w-6 h-6"}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-4.5 0L18 6m-4.5 0h4.5v4.5" />
+          </svg>
+      );
+
+      // --- COMPONENTS ---
+
+      // Modal Component
+      const Modal = ({ title, children, onClose, size = 'md', isDismissable = true }) => {
+          const sizeClasses = {
+              md: 'max-w-md',
+              lg: 'max-w-lg',
+              xl: 'max-w-xl',
+              '3xl': 'max-w-3xl',
+              '5xl': 'max-w-5xl'
+          }[size];
+
+          return (
+              <div 
+                  className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4" 
+                  aria-modal="true" 
+                  role="dialog"
+                  onClick={isDismissable ? onClose : undefined}
+              >
+                  <div 
+                      className={`bg-brand-light rounded-lg shadow-xl w-full ${sizeClasses} flex flex-col max-h-[90vh]`}
+                      onClick={e => e.stopPropagation()}
+                  >
+                      <div className="flex-shrink-0 flex items-center justify-between p-4 border-b border-gray-200">
+                           <h3 className="text-xl font-semibold text-brand-dark">{title}</h3>
+                           {isDismissable && (
+                              <button onClick={onClose} className="p-1 rounded-full text-gray-400 hover:bg-gray-100 hover:text-brand-dark">
+                                  <XMarkIcon className="w-6 h-6" />
+                              </button>
+                           )}
+                      </div>
+                      <div className="flex-grow overflow-y-auto bg-gray-50">
+                          {children}
+                      </div>
+                  </div>
+              </div>
+          );
+      };
+
+      // Toast Component
+      const Toast = ({ toast, onClose }) => {
+          const { id, message, type } = toast;
+
+          useEffect(() => {
+              const timer = setTimeout(() => {
+                  onClose(id);
+              }, 5000); // Auto-dismiss after 5 seconds
+
+              return () => {
+                  clearTimeout(timer);
+              };
+          }, [id, onClose]);
+
+          const isSuccess = type === 'success';
+          const bgColor = isSuccess ? 'bg-green-500' : 'bg-red-500';
+          const Icon = isSuccess ? CheckCircleIcon : XCircleIcon;
+
+          return (
+              <div className={`flex items-center text-white p-5 rounded-lg shadow-lg ${bgColor} animate-fade-in-right`}>
+                  <div className="flex-shrink-0">
+                      <Icon className="w-6 h-6" />
+                  </div>
+                  <div className="ml-4 text-sm font-medium flex-1">
+                      {message}
+                  </div>
+                  <button
+                      onClick={() => onClose(id)}
+                      className="ml-4 p-1 rounded-md hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
+                      aria-label="Cerrar"
+                  >
+                      <XMarkIcon className="w-5 h-5" />
+                  </button>
+              </div>
+          );
+      };
+
+      // ToastContainer Component
+      const ToastContainer = ({ toasts, onClose }) => {
+          return (
+              <div className="fixed top-5 right-5 z-[100] space-y-3 w-full max-w-sm">
+                  {toasts.map(toast => (
+                      <Toast key={toast.id} toast={toast} onClose={onClose} />
+                  ))}
+              </div>
+          );
+      };
+
+      // ConnectionStatus Component
+      const ConnectionStatus = ({ onCheck }) => {
+          const [status, setStatus] = useState('idle');
+
+          const handleClick = useCallback(async () => {
+              setStatus('checking');
+              const isSuccess = await onCheck();
+              setStatus(isSuccess ? 'success' : 'error');
+              setTimeout(() => setStatus('idle'), 5000);
+          }, [onCheck]);
+
+          const getStatusContent = () => {
+              switch (status) {
+                  case 'checking':
+                      return {
+                          icon: <ArrowPathIcon className="w-5 h-5 animate-spin" />,
+                          text: 'Verificando...',
+                          className: 'bg-gray-100 text-brand-dark cursor-wait',
+                          disabled: true,
+                      };
+                  case 'success':
+                      return {
+                          icon: <CheckCircleIcon className="w-5 h-5" />,
+                          text: 'Conectado',
+                          className: 'bg-green-100 text-green-700',
+                          disabled: true,
+                      };
+                  case 'error':
+                      return {
+                          icon: <XCircleIcon className="w-5 h-5" />,
+                          text: 'Error',
+                          className: 'bg-red-100 text-red-700',
+                          disabled: true,
+                      };
+                  case 'idle':
+                  default:
+                      return {
+                          icon: <WifiIcon className="w-5 h-5" />,
+                          text: 'Verificar Conexión',
+                          className: 'bg-gray-100 text-brand-dark hover:bg-gray-200',
+                          disabled: false,
+                      };
+              }
+          };
+
+          const { icon, text, className, disabled } = getStatusContent();
+
+          return (
+              <button
+                  onClick={handleClick}
+                  disabled={disabled}
+                  className={`flex items-center space-x-2 px-3 py-2 rounded-lg font-semibold text-sm transition-colors ${className}`}
+                  aria-label="Verificar estado de la conexión con el servidor"
+              >
+                  {icon}
+                  <span className="hidden sm:inline">{text}</span>
+              </button>
+          );
+      };
+
+      // ConfigurationModal Component
+      const ConfigurationModal = ({ isOpen, onSave, onClose, initialUrl = '', initialApiKey = '', isInitialSetup, errorType }) => {
+          const [url, setUrl] = useState(initialUrl);
+          const [apiKey, setApiKey] = useState(initialApiKey);
+          const [error, setError] = useState('');
+          const [showApiKey, setShowApiKey] = useState(false);
+          
+          useEffect(() => {
+              setUrl(initialUrl);
+              setApiKey(initialApiKey);
+          }, [initialUrl, initialApiKey, isOpen]);
+
+          const handleSubmit = () => {
+              setError('');
+              if (!url.trim().startsWith('https://script.google.com/macros/s/')) {
+                  setError('Por favor, introduce una URL válida de Google Apps Script.');
+                  return;
+              }
+              if (!apiKey.trim()) {
+                  setError('Por favor, introduce tu Clave de API.');
+                  return;
+              }
+              onSave(url.trim(), apiKey.trim());
+          };
+
+          if (!isOpen) {
+              return null;
+          }
+
+          return (
+              <Modal title="Configuración del Backend" onClose={onClose} isDismissable={!isInitialSetup}>
+                  <div className="p-6 space-y-4">
+                      {errorType === 'invalidApiKey' && (
+                          <div className="bg-red-100 border-l-4 border-red-500 text-red-900 p-4" role="alert">
+                              <p className="font-bold">Error: Clave de API no autorizada</p>
+                              <p className="mt-1 text-sm">El servidor rechazó la conexión. Esto casi siempre se debe a que el Google Script necesita ser <strong className="underline">re-implementado</strong> después de guardar los cambios en la clave.</p>
+                              <p className="mt-2 text-sm">Por favor, sigue el <strong>Paso 3</strong> de la guía de abajo con mucha atención.</p>
+                          </div>
+                      )}
+                      {isInitialSetup && !errorType && (
+                          <div className="bg-blue-50 border border-blue-200 text-blue-800 text-sm p-3 rounded-md">
+                              <p>¡Bienvenido! Para empezar, conecta la aplicación a tu backend de Google Sheets. Necesitarás la <strong>URL de la Web App</strong> y la <strong>Clave de API</strong> de tu script de Google.</p>
+                          </div>
+                      )}
+                      <div>
+                          <label htmlFor="script-url" className="block text-sm font-medium text-brand-secondary-text">URL de la Web App de Google Script</label>
+                          <input
+                              type="url"
+                              id="script-url"
+                              value={url}
+                              onChange={(e) => setUrl(e.target.value)}
+                              className="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 text-brand-dark rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-red focus:border-brand-red sm:text-sm"
+                              placeholder="https://script.google.com/macros/s/..."
+                          />
+                      </div>
+                       <div>
+                          <label htmlFor="api-key" className="block text-sm font-medium text-brand-secondary-text">Clave de API (API Key)</label>
+                          <div className="relative mt-1">
+                              <input
+                                  type={showApiKey ? 'text' : 'password'}
+                                  id="api-key"
+                                  value={apiKey}
+                                  onChange={(e) => setApiKey(e.target.value)}
+                                  className="block w-full px-3 py-2 bg-gray-50 border border-gray-300 text-brand-dark rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-red focus:border-brand-red sm:text-sm pr-10"
+                                  placeholder="TuClaveSecreta"
+                              />
+                              <button
+                                  type="button"
+                                  onClick={() => setShowApiKey(!showApiKey)}
+                                  className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-brand-dark"
+                                  aria-label={showApiKey ? 'Ocultar clave de API' : 'Mostrar clave de API'}
+                              >
+                                  {showApiKey ? <EyeSlashIcon className="w-5 h-5" /> : <EyeIcon className="w-5 h-5" />}
+                              </button>
+                          </div>
+                      </div>
+
+                      {error && (
+                          <div className="bg-red-50 border border-red-200 text-red-700 text-sm p-3 rounded-md">
+                              {error}
+                          </div>
+                      )}
+
+                      <div className="mt-6 pt-4 border-t border-gray-200">
+                          <h4 className="flex items-center text-md font-semibold text-brand-secondary-text mb-3">
+                              <InformationCircleIcon className="w-6 h-6 mr-2 text-blue-500 flex-shrink-0" />
+                              <span>Guía Rápida: Cómo Arreglar "Clave de API no autorizada"</span>
+                          </h4>
+                          <div className="space-y-4 text-sm text-brand-secondary-text bg-gray-50 p-4 rounded-md border border-gray-200">
+                              <div className="flex">
+                                  <div className="flex-shrink-0 w-6 h-6 flex items-center justify-center bg-blue-500 text-white rounded-full font-bold text-xs mr-3">1</div>
+                                  <p><strong>Verifica las Credenciales:</strong> Asegúrate de que la URL y la Clave de API que ingresaste arriba sean <strong>idénticas</strong> a las de tu Google Script. ¡Cuidado con los espacios extra!</p>
+                              </div>
+                               <div className="flex">
+                                  <div className="flex-shrink-0 w-6 h-6 flex items-center justify-center bg-blue-500 text-white rounded-full font-bold text-xs mr-3">2</div>
+                                  <p><strong>Guarda las Propiedades del Script:</strong> En el editor de Google Apps Script, ve a <strong>Configuración del proyecto (⚙️)</strong>. Después de añadir tu <code>API_KEY</code>, DEBES hacer clic en <strong>"Guardar propiedades de secuencia de comandos"</strong>.</p>
+                              </div>
+                              <div className="flex flex-col p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg">
+                                 <div className="flex">
+                                      <div className="flex-shrink-0 w-6 h-6 flex items-center justify-center bg-yellow-500 text-white rounded-full font-bold text-xs mr-3">3</div>
+                                      <p className="font-bold text-yellow-900">¡IMPORTANTE! Vuelve a Desplegar tu Script.</p>
+                                  </div>
+                                  <div className="pl-9 mt-2 text-yellow-800 space-y-2">
+                                      <p>Un cambio en las propiedades **no se activa** hasta que creas un nuevo despliegue. Este es el paso que la mayoría olvida.</p>
+                                      <ol className="list-decimal list-inside space-y-1 font-medium">
+                                          <li>Haz clic en el botón azul <strong>Implementar &rarr; Nueva implementación</strong>.</li>
+                                          <li>En "Versión", selecciona <strong>"Nueva versión"</strong>.</li>
+                                          <li>Haz clic en <strong>"Implementar"</strong>.</li>
+                                      </ol>
+                                       <a 
+                                          href="https://developers.google.com/apps-script/guides/web#deploy_a_script_as_a_web_app"
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center space-x-1 font-semibold text-blue-600 hover:underline"
+                                      >
+                                          <span>Ver documentación oficial de Google</span>
+                                          <ArrowTopRightOnSquareIcon className="w-4 h-4" />
+                                      </a>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <div className="pt-4 flex justify-end space-x-2">
+                           {!isInitialSetup && (
+                              <button
+                                  type="button"
+                                  onClick={onClose}
+                                  className="py-2 px-4 bg-gray-200 text-brand-dark font-semibold rounded-md hover:bg-gray-300 transition-colors text-sm"
+                              >
+                                  Cancelar
+                              </button>
+                          )}
+                          <button
+                              type="button"
+                              onClick={handleSubmit}
+                              className="bg-brand-red text-white font-bold py-2 px-4 rounded-lg shadow-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-red transition-transform transform hover:scale-105 flex items-center justify-center space-x-2"
+                          >
+                              <Cog6ToothIcon className="w-5 h-5" />
+                              <span>Guardar y Conectar</span>
+                          </button>
+                      </div>
+                  </div>
+              </Modal>
+          );
+      };
+
+      // CustomProductModal Component
+      const CustomProductModal = ({ isOpen, onClose, onConfirm }) => {
+          const [name, setName] = useState('');
+          const [salePrice, setSalePrice] = useState('');
+          const [costPrice, setCostPrice] = useState('');
+          const [error, setError] = useState('');
+
+          const handleSubmit = () => {
+              const salePriceNum = parseFloat(salePrice);
+              const costPriceNum = parseFloat(costPrice);
+
+              if (!name.trim()) {
+                  setError('El nombre del producto no puede estar vacío.');
+                  return;
+              }
+              if (isNaN(salePriceNum) || salePriceNum <= 0) {
+                  setError('El precio de venta debe ser un número positivo.');
+                  return;
+              }
+              if (isNaN(costPriceNum) || costPriceNum < 0) {
+                  setError('El precio de costo debe ser un número válido (0 o más).');
+                  return;
+              }
+              
+              onConfirm({ name: name.trim(), salePrice: salePriceNum, costPrice: costPriceNum });
+              handleClose();
+          };
+
+          const handleClose = () => {
+              setName('');
+              setSalePrice('');
+              setCostPrice('');
+              setError('');
+              onClose();
+          };
+
+          if (!isOpen) {
+              return null;
+          }
+          
+          return (
+              <Modal title="Crear Producto Personalizado" onClose={handleClose}>
+                  <div className="p-6 space-y-4">
+                      <p className="text-sm text-brand-secondary-text">Agrega un artículo que no está en el menú. Se añadirá a este pedido con cantidad 1.</p>
+                      <div>
+                          <label htmlFor="custom-product-name" className="block text-sm font-medium text-brand-secondary-text">Nombre del Producto</label>
+                          <input
+                              type="text"
+                              id="custom-product-name"
+                              value={name}
+                              onChange={(e) => setName(e.target.value)}
+                              className="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 text-brand-dark rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-red focus:border-brand-red sm:text-sm"
+                              placeholder="Ej: Refresco Grande"
+                          />
+                      </div>
+                       <div>
+                          <label htmlFor="custom-product-sale-price" className="block text-sm font-medium text-brand-secondary-text">Precio de Venta (RD$)</label>
+                          <input
+                              type="number"
+                              id="custom-product-sale-price"
+                              value={salePrice}
+                              onChange={(e) => setSalePrice(e.target.value)}
+                              className="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 text-brand-dark rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-red focus:border-brand-red sm:text-sm"
+                              placeholder="100"
+                          />
+                      </div>
+                      <div>
+                          <label htmlFor="custom-product-cost-price" className="block text-sm font-medium text-brand-secondary-text">Precio de Costo (RD$)</label>
+                          <input
+                              type="number"
+                              id="custom-product-cost-price"
+                              value={costPrice}
+                              onChange={(e) => setCostPrice(e.target.value)}
+                              className="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 text-brand-dark rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-red focus:border-brand-red sm:text-sm"
+                              placeholder="50"
+                          />
+                      </div>
+
+                      {error && (
+                          <div className="bg-red-50 border border-red-200 text-red-700 text-sm p-3 rounded-md">
+                              {error}
+                          </div>
+                      )}
+
+                      <div className="border-t pt-4">
+                          <button
+                              onClick={handleSubmit}
+                              className="w-full bg-brand-red text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-red transition-transform transform hover:scale-105 flex items-center justify-center space-x-2"
+                          >
+                              <PencilSquareIcon className="w-5 h-5" />
+                              <span>Agregar al Pedido</span>
+                          </button>
+                      </div>
+                  </div>
+              </Modal>
+          );
+      };
+
+      // ProductSelector Component
+      const ProductSelector = ({ products, orderItems, onSelectProduct, onCustomProductClick }) => {
+          return (
+              <div className="bg-brand-light border border-gray-200 p-6 rounded-lg shadow-sm">
+                  <h2 className="text-xl font-bold text-brand-dark mb-4">Selecciona Productos (Haz clic para agregar)</h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                      {products.map(product => {
+                          const currentItem = orderItems.find(item => item.id === product.id);
+                          const quantity = currentItem ? currentItem.qty : 0;
+                          
+                          return (
+                              <div 
+                                  key={product.id}
+                                  onClick={() => onSelectProduct(product)}
+                                  className={`relative p-6 bg-white border rounded-lg flex flex-col justify-between transition-all duration-200 cursor-pointer hover:shadow-lg hover:-translate-y-1 active:scale-95 group ${quantity > 0 ? 'border-brand-red ring-2 ring-brand-red' : 'border-gray-200 hover:border-brand-red'}`}
+                                  role="button"
+                                  aria-label={`Agregar o editar ${product.name} en el pedido`}
+                                  tabIndex={0}
+                              >
+                                   {quantity > 0 && (
+                                      <span className="absolute -top-3 -right-3 bg-brand-red text-white rounded-full h-8 w-8 flex items-center justify-center text-sm font-bold shadow-md animate-pop-in ring-2 ring-white">
+                                          {quantity}
+                                      </span>
+                                  )}
+                                  <div className="flex flex-col h-full">
+                                      <div className="flex-grow">
+                                          <h3 className="text-lg font-bold text-brand-dark line-clamp-2">{product.name}</h3>
+                                      </div>
+                                      <p className="text-3xl font-extrabold text-brand-red mt-4">RD${product.salePrice.toFixed(2)}</p>
+                                  </div>
+                              </div>
+                          );
+                      })}
+                      <div
+                          onClick={onCustomProductClick}
+                          className="p-6 border-2 border-dashed border-gray-300 rounded-lg flex flex-col justify-center items-center text-center text-brand-secondary-text transition-all duration-200 cursor-pointer hover:shadow-lg hover:-translate-y-1 hover:border-brand-red hover:text-brand-red active:scale-95"
+                          role="button"
+                          aria-label="Crear un producto personalizado para este pedido"
+                          tabIndex={0}
+                      >
+                          <PencilSquareIcon className="w-10 h-10 mb-3" />
+                          <h3 className="text-lg font-bold">Crear Producto Personalizado</h3>
+                      </div>
+                  </div>
+              </div>
+          );
+      };
+
+      // OrderForm Component
+      const OrderForm = ({ customerDetails, setCustomerDetails, notes, setNotes }) => {
+          const handleNameChange = (e) => {
+              setCustomerDetails(prev => ({...prev, name: e.target.value}));
+          };
+
+          const isDelivery = !customerDetails.isPickup;
+
+          return (
+              <div className="bg-brand-light border border-gray-200 p-6 rounded-lg shadow-sm">
+                  <h2 className="text-xl font-bold text-brand-dark mb-4">Detalles del Cliente y Pedido</h2>
+                  <div className="space-y-4">
+                       <div>
+                          <label htmlFor="name" className="block text-sm font-medium text-brand-secondary-text">Nombre del Cliente (Opcional)</label>
+                          <input type="text" name="name" id="name" value={customerDetails.name} onChange={handleNameChange} className="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 text-brand-dark rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-red focus:border-brand-red sm:text-sm" />
+                      </div>
+                      
+                      <div
+                          onClick={() => setCustomerDetails(prev => ({ ...prev, isPickup: !prev.isPickup }))}
+                          className={`p-4 border-2 rounded-lg flex items-center justify-between cursor-pointer transition-colors duration-200 ease-in-out ${isDelivery ? 'border-brand-red bg-red-50' : 'border-gray-300 bg-white'}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isDelivery}
+                      >
+                          <div>
+                              <p className="font-semibold text-brand-dark">Pedido para Delivery</p>
+                              <p className="text-sm text-brand-secondary-text">Selecciona si este pedido es para delivery.</p>
+                          </div>
+                          <div className="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                              <div className={`w-12 h-6 rounded-full transition-colors ${isDelivery ? 'bg-brand-red' : 'bg-gray-300'}`}>
+                                  <div className={`absolute left-0 top-0 w-6 h-6 bg-white rounded-full shadow transform transition-transform ${isDelivery ? 'translate-x-full' : 'translate-x-0'}`}></div>
+                              </div>
+                          </div>
+                      </div>
+                      
+                      <div>
+                          <label htmlFor="notes" className="block text-sm font-medium text-brand-secondary-text">Notas del Pedido (ej: sin cebolla)</label>
+                          <textarea name="notes" id="notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 text-brand-dark rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-red focus:border-brand-red sm:text-sm"></textarea>
+                      </div>
+                  </div>
+              </div>
+          );
+      };
+
+      // OrderSummary Component
+      const OrderSummary = ({ 
+          orderItems, 
+          products, 
+          paymentMethod, 
+          setPaymentMethod, 
+          discount,
+          setDiscount,
+          discountType,
+          setDiscountType,
+          onSubmit, 
+          isLoading, 
+          onQuantityChange, 
+          onSelectProduct,
+          customerDetails
+      }) => {
+          
+          const calculateItemTotal = (item) => {
+              const extrasPrice = item.extras.reduce((acc, extra) => acc + extra.price, 0);
+              return (item.unit_price + extrasPrice) * item.qty;
+          };
+
+          const subtotal = orderItems.reduce((acc, item) => acc + calculateItemTotal(item), 0);
+          const paymentMethods = ['Efectivo', 'Transferencia'];
+          
+          const discountValue = parseFloat(discount) || 0;
+          let discountAmount = 0;
+          if (discountType === 'fixed') {
+              discountAmount = discountValue;
+          } else { // percentage
+              discountAmount = subtotal * (discountValue / 100);
+          }
+
+          const deliveryFee = !customerDetails.isPickup ? DELIVERY_FEE : 0;
+          const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
+          
+          const tax = subtotalAfterDiscount * TAX_RATE;
+          const total = subtotalAfterDiscount + tax + deliveryFee;
+
+          return (
+              <div className="bg-brand-light border border-gray-200 p-6 rounded-lg shadow-sm space-y-4">
+                  <h2 className="text-xl font-bold text-brand-dark border-b border-gray-200 pb-2">Resumen del Pedido</h2>
+
+                  {orderItems.length > 0 ? (
+                      <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
+                          {orderItems.map(item => {
+                              const product = products.find(p => p.id === item.id);
+                              if (!product) return null;
+
+                              return (
+                                 <div key={item.id} className="flex justify-between items-center text-sm">
+                                     <div className="flex-grow pr-2">
+                                         <div onClick={() => onSelectProduct(product)} className="cursor-pointer group">
+                                             <p className="font-semibold text-brand-dark group-hover:text-brand-red transition-colors">{item.name}</p>
+                                              {item.extras.length > 0 && (
+                                                  <ul className="text-xs text-brand-secondary-text pl-2 list-disc list-inside">
+                                                      {item.extras.map(extra => <li key={extra.name}>{extra.name}</li>)}
+                                                  </ul>
+                                              )}
+                                         </div>
+                                     </div>
+                                     <div className="flex items-center space-x-2">
+                                         <button
+                                             onClick={() => onQuantityChange(product, item.qty - 1)}
+                                             className="p-1 rounded-full bg-gray-200 text-brand-dark hover:bg-red-100 transition"
+                                             aria-label={`Disminuir cantidad de ${item.name}`}
+                                         >
+                                             <MinusIcon className="w-4 h-4" />
+                                         </button>
+                                         <span className="font-bold w-5 text-center text-brand-dark">{item.qty}</span>
+                                         <button
+                                             onClick={() => onQuantityChange(product, item.qty + 1)}
+                                             className="p-1 rounded-full bg-gray-200 text-brand-dark hover:bg-green-100 transition"
+                                             aria-label={`Aumentar cantidad de ${item.name}`}
+                                         >
+                                             <PlusIcon className="w-4 h-4" />
+                                         </button>
+                                     </div>
+                                     <p className="font-bold text-brand-dark w-20 text-right">RD${calculateItemTotal(item).toFixed(2)}</p>
+                                 </div>
+                              );
+                         })}
+                      </div>
+                  ) : (
+                      <p className="text-center text-brand-secondary-text py-4">Haz clic en un producto para iniciar un pedido.</p>
+                  )}
+
+                  <div className="border-t border-gray-200 pt-4 space-y-2">
+                      <div className="flex justify-between text-sm text-brand-secondary-text">
+                          <span>Subtotal</span>
+                          <span>RD${subtotal.toFixed(2)}</span>
+                      </div>
+                       {discountAmount > 0 && (
+                          <div className="flex justify-between text-sm text-green-600 font-medium">
+                              <span>Descuento</span>
+                              <span>-RD${discountAmount.toFixed(2)}</span>
+                          </div>
+                      )}
+                      {deliveryFee > 0 && (
+                          <div className="flex justify-between text-sm text-brand-secondary-text">
+                              <span>Delivery</span>
+                              <span>RD${deliveryFee.toFixed(2)}</span>
+                          </div>
+                      )}
+                      <div className="flex justify-between text-lg font-bold">
+                          <span className="text-brand-dark">Total</span>
+                          <span className="text-brand-red">RD${total.toFixed(2)}</span>
+                      </div>
+                  </div>
+
+                  <div>
+                      <h3 className="text-md font-semibold text-brand-dark mb-2">Descuento</h3>
+                      <div className="flex">
+                          <div className="flex">
+                              <button
+                                  onClick={() => setDiscountType('fixed')}
+                                  className={`py-2 px-4 text-sm font-semibold rounded-l-md transition-all ${discountType === 'fixed' ? 'bg-brand-red text-white shadow-inner' : 'bg-gray-200 text-brand-dark hover:bg-gray-300'}`}
+                              >
+                                  RD$
+                              </button>
+                              <button
+                                  onClick={() => setDiscountType('percentage')}
+                                  className={`py-2 px-4 text-sm font-semibold rounded-r-md transition-all ${discountType === 'percentage' ? 'bg-brand-red text-white shadow-inner' : 'bg-gray-200 text-brand-dark hover:bg-gray-300'}`}
+                              >
+                                  %
+                              </button>
+                          </div>
+                          <input
+                              type="number"
+                              value={discount}
+                              onChange={(e) => setDiscount(e.target.value)}
+                              placeholder="0"
+                              aria-label="Valor del descuento"
+                              className="w-full ml-2 px-3 py-2 bg-gray-50 border border-gray-300 text-brand-dark rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-red focus:border-brand-red sm:text-sm text-right"
+                          />
+                      </div>
+                  </div>
+
+                  <div>
+                      <h3 className="text-md font-semibold text-brand-dark mb-2">Método de Pago</h3>
+                      <div className="flex space-x-2">
+                          {paymentMethods.map(method => (
+                              <button 
+                                  key={method}
+                                  onClick={() => setPaymentMethod(method)}
+                                  className={`flex-1 py-2 px-3 text-sm font-semibold rounded-md transition-all ${paymentMethod === method ? 'bg-brand-red text-white shadow' : 'bg-gray-200 text-brand-dark hover:bg-gray-300'}`}
+                              >
+                                  {method}
+                              </button>
+                          ))}
+                      </div>
+                  </div>
+
+                  <button
+                      onClick={onSubmit}
+                      disabled={isLoading || orderItems.length === 0}
+                      className="w-full bg-brand-red text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-red disabled:bg-gray-400 disabled:cursor-not-allowed transition-transform transform hover:scale-105"
+                  >
+                      {isLoading ? 'Enviando...' : `Enviar Pedido (RD$${total.toFixed(2)})`}
+                  </button>
+              </div>
+          );
+      };
+
+      // OrderHistory Component
+      const OrderHistory = ({ orders, onEditOrder, isLoading }) => {
+          const [isOpen, setIsOpen] = useState(false);
+
+          if (isLoading) {
+              return (
+                  <div className="bg-brand-light border border-gray-200 rounded-lg shadow-sm">
+                      <div className="p-4">
+                          <div className="flex items-center space-x-2 mb-4">
+                              <HistoryIcon className="w-6 h-6 text-brand-secondary-text" />
+                              <h2 className="text-lg font-bold text-brand-dark">Cargando Historial...</h2>
+                          </div>
+                          <div className="space-y-3 animate-pulse">
+                              {[...Array(3)].map((_, i) => (
+                                  <div key={i} className="p-3 bg-gray-100 rounded-md">
+                                      <div className="flex justify-between items-start">
+                                          <div>
+                                              <div className="h-4 bg-gray-300 rounded w-24 mb-2"></div>
+                                              <div className="h-3 bg-gray-300 rounded w-32 mb-1"></div>
+                                              <div className="h-2 bg-gray-300 rounded w-40"></div>
+                                          </div>
+                                          <div className="text-right">
+                                              <div className="h-5 bg-gray-300 rounded w-20 mb-2"></div>
+                                              <div className="h-4 bg-gray-300 rounded w-16"></div>
+                                          </div>
+                                      </div>
+                                  </div>
+                              ))}
+                          </div>
+                      </div>
+                  </div>
+              );
+          }
+
+          if (orders.length === 0) {
+              return null;
+          }
+
+          const getStatusInfo = (status) => {
+              switch (status) {
+                  case 'pending':
+                      return { text: 'Pendiente', className: 'bg-yellow-100 text-yellow-800' };
+                  case 'completed':
+                      return { text: 'Completado', className: 'bg-green-100 text-green-800' };
+                  case 'cancelled':
+                      return { text: 'Cancelado', className: 'bg-red-100 text-red-800' };
+                  default:
+                      return { text: status, className: 'bg-gray-100 text-gray-800' };
+              }
+          };
+
+          return (
+              <div className="bg-brand-light border border-gray-200 rounded-lg shadow-sm">
+                  <button onClick={() => setIsOpen(!isOpen)} className="w-full flex justify-between items-center p-4">
+                      <div className="flex items-center space-x-2">
+                          <HistoryIcon className="w-6 h-6 text-brand-secondary-text" />
+                          <h2 className="text-lg font-bold text-brand-dark">Historial de Pedidos Locales (clic para editar)</h2>
+                      </div>
+                      <svg className={`w-5 h-5 text-brand-secondary-text transform transition-transform ${isOpen ? 'rotate-180' : ''}`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                      </svg>
+                  </button>
+                  {isOpen && (
+                      <div className="p-4 border-t border-gray-200">
+                          <ul className="space-y-3 max-h-80 overflow-y-auto">
+                              {orders.map(order => {
+                                  const statusInfo = getStatusInfo(order.status);
+                                  return (
+                                      <li
+                                          key={order.orderId}
+                                          onClick={() => onEditOrder(order)}
+                                          className="p-3 bg-gray-50 rounded-md border border-gray-200 cursor-pointer hover:bg-gray-100 transition-colors"
+                                          role="button"
+                                          tabIndex={0}
+                                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onEditOrder(order); }}
+                                      >
+                                          <div className="flex justify-between items-start">
+                                              <div>
+                                                  <p className="font-semibold text-brand-red">{order.orderId}</p>
+                                                  <p className="text-sm text-brand-dark">{order.customer || 'N/A'}</p>
+                                                  <p className="text-xs text-brand-secondary-text">{new Date(order.timestamp).toLocaleString()}</p>
+                                              </div>
+                                              <div className="text-right">
+                                                  <p className="font-bold text-lg text-brand-dark">RD${order.total.toFixed(2)}</p>
+                                                  <span className={`px-2 py-0.5 text-xs font-medium rounded-full capitalize ${statusInfo.className}`}>
+                                                      {statusInfo.text}
+                                                  </span>
+                                              </div>
+                                          </div>
+                                      </li>
+                                  );
+                              })}
+                          </ul>
+                      </div>
+                  )}
+              </div>
+          );
+      };
+
+      // OrderStatusView Component
+      const OrderStatusView = ({ orders, onUpdateStatus }) => {
+          if (orders.length === 0) {
+              return (
+                  <div className="bg-brand-light border border-gray-200 p-8 rounded-lg shadow-sm text-center">
+                      <CheckCircleIcon className="w-16 h-16 mx-auto text-green-400" />
+                      <h2 className="text-xl font-bold text-brand-dark mt-4">¡Todo al Día!</h2>
+                      <p className="text-brand-secondary-text mt-2">No hay pedidos pendientes en este momento. Los nuevos pedidos aparecerán aquí.</p>
+                  </div>
+              );
+          }
+
+          return (
+              <div className="space-y-6">
+                   <div>
+                      <h2 className="text-2xl font-bold text-brand-dark mb-2">Pedidos Pendientes</h2>
+                      <p className="text-brand-secondary-text">Estos son los pedidos que necesitan ser preparados. Márcalos como listos cuando estén completados.</p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
+                      {orders.map(order => (
+                          <div key={order.orderId} className="bg-brand-light border-2 border-yellow-400 p-5 rounded-lg shadow-lg flex flex-col h-full">
+                              <div className="flex-grow">
+                                  <div className="border-b border-gray-200 pb-3 mb-3">
+                                      <p className="text-sm text-brand-secondary-text">Pedido:</p>
+                                      <p className="font-bold text-brand-red truncate">{order.orderId}</p>
+                                      {order.customer && <p className="font-semibold text-brand-dark text-lg">{order.customer}</p>}
+                                  </div>
+                                  
+                                  <ul className="space-y-1 text-sm mb-4">
+                                      {order.products.map(item => (
+                                          <li key={item.id} className="flex justify-between">
+                                              <span className="font-semibold">{item.qty}x</span>
+                                              <span className="flex-1 mx-2">{item.name}</span>
+                                          </li>
+                                      ))}
+                                  </ul>
+
+                                  {order.notes && (
+                                      <div className="mt-auto pt-3 border-t border-gray-200">
+                                          <p className="text-sm font-semibold text-brand-dark">Notas:</p>
+                                          <p className="text-sm text-brand-secondary-text bg-yellow-50 p-2 rounded-md">{order.notes}</p>
+                                      </div>
+                                  )}
+                              </div>
+
+                              <button
+                                  onClick={() => onUpdateStatus(order.orderId, 'completed')}
+                                  className="w-full mt-4 flex items-center justify-center space-x-2 bg-green-500 text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-transform transform hover:scale-105"
+                              >
+                                  <CheckCircleIcon className="w-5 h-5" />
+                                  <span>Marcar como Listo</span>
+                              </button>
+                          </div>
+                      ))}
+                  </div>
+              </div>
+          );
+      };
+
+      // Inventory Component (Not used in main App but kept for completeness)
+      const Inventory = ({ inventory, setInventory }) => {
+          const [localInventory, setLocalInventory] = useState(inventory);
+          const [hasChanges, setHasChanges] = useState(false);
+
+          useEffect(() => {
+              setLocalInventory(inventory);
+              setHasChanges(false);
+          }, [inventory]);
+
+          const handleStockChange = (id, newStock) => {
+              const updatedInventory = localInventory.map(item =>
+                  item.id === id ? { ...item, stock: Math.max(0, newStock) } : item
+              );
+              setLocalInventory(updatedInventory);
+              setHasChanges(true);
+          };
+
+          const handleSaveChanges = () => {
+              setInventory(localInventory);
+              try {
+                  localStorage.setItem('inventory', JSON.stringify(localInventory));
+                  setHasChanges(false);
+              } catch (error) {
+                  console.error("Failed to save inventory to localStorage", error);
+              }
+          };
+
+          return (
+              <div className="bg-brand-light border border-gray-200 p-6 rounded-lg shadow-sm">
+                  <div className="md:flex md:items-center md:justify-between mb-4">
+                      <h2 className="text-xl font-bold text-brand-dark">Materia Prima</h2>
+                      <div className="mt-4 md:mt-0">
+                          <button
+                              onClick={handleSaveChanges}
+                              disabled={!hasChanges}
+                              className="w-full md:w-auto bg-brand-red text-white font-bold py-2 px-6 rounded-lg shadow-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-red disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+                          >
+                              Guardar Cambios
+                          </button>
+                      </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                      <table className="min-w-full divide-y divide-gray-200">
+                          <thead className="bg-gray-50">
+                              <tr>
+                                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-brand-secondary-text uppercase tracking-wider">Producto</th>
+                                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-brand-secondary-text uppercase tracking-wider">Stock Actual</th>
+                                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-brand-secondary-text uppercase tracking-wider">Unidad</th>
+                              </tr>
+                          </thead>
+                          <tbody className="bg-white divide-y divide-gray-200">
+                              {localInventory.map(item => (
+                                  <tr key={item.id}>
+                                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-brand-dark">{item.name}</td>
+                                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                          <div className="flex items-center">
+                                               <input
+                                                  type="number"
+                                                  value={item.stock}
+                                                  onChange={(e) => handleStockChange(item.id, parseInt(e.target.value, 10) || 0)}
+                                                  className={`w-24 p-1 border rounded-md text-center ${item.stock <= item.lowStockThreshold ? 'border-red-500 text-red-600 bg-red-50' : 'border-gray-300 text-brand-dark bg-white'}`}
+                                                  aria-label={`Stock de ${item.name}`}
+                                              />
+                                              {item.stock <= item.lowStockThreshold && (
+                                                  <span className="ml-3 text-xs font-semibold text-red-600">¡Stock Bajo!</span>
+                                              )}
+                                          </div>
+                                      </td>
+                                      <td className="px-6 py-4 whitespace-nowrap text-sm text-brand-secondary-text">{item.unit}</td>
+                                  </tr>
+                              ))}
+                          </tbody>
+                      </table>
+                  </div>
+              </div>
+          );
+      };
+
+      // ProductConfigurationModal Component
+      const ProductConfigurationModal = ({ product, orderItem, onClose, onConfirm }) => {
+          const [quantity, setQuantity] = useState(orderItem?.qty || 1);
+          const [selectedExtras, setSelectedExtras] = useState(orderItem?.extras || []);
+
+          const handleExtraToggle = (extra) => {
+              setSelectedExtras(prev =>
+                  prev.some(e => e.name === extra.name)
+                      ? prev.filter(e => e.name !== extra.name)
+                      : [...prev, extra]
+              );
+          };
+          
+          const calculateTotal = () => {
+              const extrasTotal = selectedExtras.reduce((acc, extra) => acc + extra.price, 0);
+              return (product.salePrice + extrasTotal) * quantity;
+          };
+
+          const handleSubmit = () => {
+              onConfirm(product, quantity, selectedExtras);
+              onClose();
+          };
+
+          return (
+              <Modal title={product.name} onClose={onClose}>
+                  <div className="p-6 space-y-4">
+                      <div>
+                          <label className="block text-sm font-medium text-brand-secondary-text">Cantidad</label>
+                          <div className="flex items-center space-x-3 mt-1">
+                              <button onClick={() => setQuantity(q => Math.max(1, q - 1))} className="p-2 rounded-full bg-gray-200 text-brand-dark hover:bg-red-100 transition"> <MinusIcon className="w-5 h-5" /> </button>
+                              <span className="font-bold text-lg w-8 text-center">{quantity}</span>
+                              <button onClick={() => setQuantity(q => q + 1)} className="p-2 rounded-full bg-gray-200 text-brand-dark hover:bg-green-100 transition"> <PlusIcon className="w-5 h-5" /> </button>
+                          </div>
+                      </div>
+
+                      {product.extras && product.extras.length > 0 && (
+                          <div>
+                              <h4 className="text-sm font-medium text-brand-secondary-text mb-2">Extras Disponibles</h4>
+                              <div className="space-y-2">
+                                  {product.extras.map(extra => (
+                                      <label key={extra.name} className="flex items-center justify-between p-3 bg-gray-50 rounded-md border has-[:checked]:border-brand-red has-[:checked]:bg-red-50 transition-colors">
+                                          <div>
+                                              <p className="font-semibold text-brand-dark">{extra.name}</p>
+                                              <p className="text-sm text-brand-red">+RD${extra.price.toFixed(2)}</p>
+                                          </div>
+                                          <input
+                                              type="checkbox"
+                                              checked={selectedExtras.some(e => e.name === extra.name)}
+                                              onChange={() => handleExtraToggle(extra)}
+                                              className="h-5 w-5 rounded border-gray-300 text-brand-red focus:ring-brand-red"
+                                          />
+                                      </label>
+                                  ))}
+                              </div>
+                          </div>
+                      )}
+                      
+                      <div className="border-t pt-4">
+                           <button
+                              onClick={handleSubmit}
+                              className="w-full bg-brand-red text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-red transition-transform transform hover:scale-105"
+                          >
+                             {orderItem ? 'Actualizar Pedido' : 'Agregar al Pedido'} - RD${calculateTotal().toFixed(2)}
+                          </button>
+                      </div>
+                  </div>
+              </Modal>
+          );
+      };
+
+      // --- MAIN APP COMPONENT ---
+
+      const App = () => {
+          const [orderItems, setOrderItems] = useState([]);
+          const [customerDetails, setCustomerDetails] = useState({
+              name: '',
+              phone: '',
+              address: '',
+              isPickup: true,
+          });
+          const [notes, setNotes] = useState('');
+          const [paymentMethod, setPaymentMethod] = useState('Efectivo');
+          const [discount, setDiscount] = useState('');
+          const [discountType, setDiscountType] = useState('fixed');
+          const [history, setHistory] = useState([]);
+          const [view, setView] = useState('order');
+
+          const [isLoading, setIsLoading] = useState(false);
+          const [isHistoryLoading, setIsHistoryLoading] = useState(true);
+          const [configuringProduct, setConfiguringProduct] = useState(null);
+          const [isCreatingCustomProduct, setIsCreatingCustomProduct] = useState(false);
+          const [toasts, setToasts] = useState([]);
+
+          const [scriptUrl, setScriptUrl] = useState(null);
+          const [apiKey, setApiKey] = useState(null);
+          const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+          const [isAppReady, setIsAppReady] = useState(false);
+          const [configError, setConfigError] = useState(null);
+          
+          const orderSummaryRef = useRef(null);
+          
+          const addToast = useCallback((message, type) => {
+              const id = Date.now();
+              setToasts(prevToasts => [...prevToasts, { id, message, type }]);
+          }, []);
+
+          const removeToast = useCallback((id) => {
+              setToasts(prevToasts => prevToasts.filter(toast => toast.id !== id));
+          }, []);
+
+          const fetchHistory = useCallback(async (url, key) => {
+              const currentUrl = url || scriptUrl;
+              const currentKey = key || apiKey;
+              if (!currentUrl || !currentKey) return;
+
+              setIsHistoryLoading(true);
+              try {
+                  const response = await fetch(`${currentUrl}?action=getHistory&apiKey=${encodeURIComponent(currentKey)}`);
+                  
+                  if (!response.ok) {
+                      if (response.status === 401) {
+                          throw new Error("Unauthorized: Invalid API Key.");
+                      }
+                      throw new Error(`La respuesta de la red no fue correcta: ${response.statusText}`);
+                  }
+
+                  const responseText = await response.text();
+                  let data;
+                  try {
+                      data = JSON.parse(responseText);
+                  } catch (e) {
+                      console.error("Respuesta de historial inválida del servidor (no es JSON):", responseText);
+                      throw new Error('El servidor devolvió datos de historial con formato incorrecto.');
+                  }
+                  
+                  if (data.error) {
+                      throw new Error(data.error);
+                  }
+
+                  if (!Array.isArray(data.history)) {
+                       const err = new Error("Formato de datos de historial inválido del servidor.");
+                       err.name = 'DataFormatError';
+                       throw err;
+                  }
+                  
+                  const validHistory = data.history.filter((order) => 
+                      order && typeof order === 'object' && order.orderId && order.timestamp
+                  ).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+                  setHistory(validHistory);
+                  localStorage.setItem('orderHistory', JSON.stringify(validHistory));
+                  addToast('Historial de facturas actualizado desde el servidor.', 'success');
+
+              } catch (fetchError) {
+                  console.warn("No se pudo obtener el historial de Google Sheets, recurriendo a localStorage.", fetchError);
+                  
+                  let errorMessage = fetchError.message || 'Error desconocido.';
+                  if (fetchError.name === 'DataFormatError') {
+                      errorMessage = 'Datos inválidos del servidor.';
+                  } else if (typeof errorMessage === 'string' && errorMessage.includes('Invalid API Key')) {
+                       errorMessage = 'Clave de API no autorizada. Revisa la guía en la pantalla de configuración.';
+                       setConfigError('invalidApiKey');
+                       setIsConfigModalOpen(true);
+                  }
+
+                  addToast(`Error: ${errorMessage} Se usará el historial local.`, 'error');
+                  
+                  try {
+                      const savedHistory = localStorage.getItem('orderHistory');
+                      if (savedHistory) {
+                          const parsedHistory = JSON.parse(savedHistory);
+                          
+                          if (!Array.isArray(parsedHistory)) {
+                               localStorage.removeItem('orderHistory');
+                               setHistory([]);
+                               return;
+                          }
+
+                          const validLocalHistory = parsedHistory.filter((order) =>
+                              order && typeof order === 'object' && order.orderId && order.timestamp
+                          );
+
+                          setHistory(validLocalHistory);
+                      } else {
+                          setHistory([]); 
+                      }
+                  } catch (localError) {
+                      console.error("No se pudo analizar el historial desde localStorage, borrándolo.", localError);
+                      localStorage.removeItem('orderHistory'); 
+                      setHistory([]);
+                  }
+              } finally {
+                  setIsHistoryLoading(false);
+              }
+          }, [addToast, scriptUrl, apiKey]);
+
+          useEffect(() => {
+              const loadInitialData = async () => {
+                  const savedUrl = localStorage.getItem('googleScriptUrl');
+                  const savedKey = localStorage.getItem('googleApiKey');
+
+                  if (savedUrl && savedKey) {
+                      setScriptUrl(savedUrl);
+                      setApiKey(savedKey);
+                      setIsAppReady(true);
+                      await fetchHistory(savedUrl, savedKey);
+                  } else {
+                      // If no config is saved, use the provided credentials as a default.
+                      const defaultUrl = 'https://script.google.com/macros/s/AKfycbyMKoMDUSEmacgNGRWaAIv_9DXjjpe_FXF6on3I-D_VBI9EDS3w-Azm7S_5MGOZmfY/exec';
+                      const defaultKey = 'Lamarkesinaff7#';
+                      
+                      // Persist them so they are loaded next time
+                      localStorage.setItem('googleScriptUrl', defaultUrl);
+                      localStorage.setItem('googleApiKey', defaultKey);
+                      
+                      setScriptUrl(defaultUrl);
+                      setApiKey(defaultKey);
+                      setIsAppReady(true); 
+                      await fetchHistory(defaultUrl, defaultKey);
+                  }
+              };
+
+              loadInitialData();
+          }, []); 
+          
+           useEffect(() => {
+              if (configuringProduct === null && orderItems.length > 0) {
+                  orderSummaryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+          }, [configuringProduct, orderItems.length]);
+          
+          const pendingOrdersCount = useMemo(() => history.filter(o => o.status === 'pending').length, [history]);
+
+          const allDisplayableProducts = useMemo(() => {
+              const customProductsInOrder = orderItems
+                  .filter(item => item.id.startsWith('custom-') && !PRODUCTS.some(p => p.id === item.id))
+                  .map(item => ({
+                      id: item.id,
+                      name: item.name,
+                      salePrice: item.unit_price,
+                      costPrice: item.unit_cost,
+                      category: 'Personalizado',
+                      extras: []
+                  }));
+              
+              return [...PRODUCTS, ...customProductsInOrder];
+          }, [orderItems]);
+
+          const updateHistory = (newOrder) => {
+              const updatedHistory = [newOrder, ...history].slice(0, 100);
+              setHistory(updatedHistory);
+              try {
+                  localStorage.setItem('orderHistory', JSON.stringify(updatedHistory));
+              } catch (error)            {
+                  console.error("Failed to save order history to localStorage", error);
+              }
+          };
+          
+          const handleUpdateOrderItem = (product, quantity, extras) => {
+              setOrderItems(prevItems => {
+                  const existingItem = prevItems.find(item => item.id === product.id);
+                  if (quantity <= 0) {
+                      return prevItems.filter(item => item.id !== product.id);
+                  }
+                  if (existingItem) {
+                      return prevItems.map(item =>
+                          item.id === product.id ? { ...item, qty: quantity, extras: extras } : item
+                      );
+                  }
+                  return [...prevItems, {
+                      id: product.id,
+                      name: product.name,
+                      qty: quantity,
+                      unit_price: product.salePrice,
+                      unit_cost: product.costPrice,
+                      extras: extras
+                  }];
+              });
+          };
+          
+          const handleQuantityChange = (product, quantity) => {
+              setOrderItems(prevItems => {
+                  const existingItem = prevItems.find(item => item.id === product.id);
+                  if (!existingItem) return prevItems;
+
+                  if (quantity <= 0) {
+                      return prevItems.filter(item => item.id !== product.id);
+                  }
+                  return prevItems.map(item =>
+                      item.id === product.id ? { ...item, qty: quantity } : item
+                  );
+              });
+          };
+
+          const handleCreateCustomProduct = ({ name, salePrice, costPrice }) => {
+              const customOrderItem = {
+                  id: `custom-${Date.now()}`,
+                  name: name,
+                  qty: 1,
+                  unit_price: salePrice,
+                  unit_cost: costPrice,
+                  extras: [],
+              };
+              setOrderItems(prevItems => [...prevItems, customOrderItem]);
+              setIsCreatingCustomProduct(false);
+          };
+
+          const resetOrder = useCallback(() => {
+              setOrderItems([]);
+              setCustomerDetails({ name: '', phone: '', address: '', isPickup: true });
+              setNotes('');
+              setPaymentMethod('Efectivo');
+              setDiscount('');
+              setDiscountType('fixed');
+          }, []);
+          
+          const handleEditOrder = (order) => {
+              setOrderItems(order.products);
+              setCustomerDetails({
+                  name: order.customer,
+                  phone: order.phone,
+                  address: order.address === 'Pickup' ? '' : order.address,
+                  isPickup: order.address === 'Pickup',
+              });
+              setNotes(order.notes);
+              setPaymentMethod(order.payment_method);
+              setDiscount(order.discount ? String(order.discount) : '');
+              setDiscountType(order.discountType || 'fixed');
+              setView('order');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+
+          const handleSubmitOrder = async () => {
+              if (!scriptUrl || !apiKey) {
+                  addToast('Configuración de backend no encontrada. Por favor, configura la conexión.', 'error');
+                  setIsConfigModalOpen(true);
+                  return;
+              }
+
+              if (orderItems.length === 0) {
+                  addToast('No puedes enviar un pedido sin productos.', 'error');
+                  return;
+              }
+
+              setIsLoading(true);
+
+              const calculateItemTotal = (item) => {
+                  const extrasPrice = item.extras.reduce((acc, extra) => acc + extra.price, 0);
+                  return (item.unit_price + extrasPrice) * item.qty;
+              };
+              
+              const subtotal = orderItems.reduce((acc, item) => acc + calculateItemTotal(item), 0);
+              
+              const discountValue = parseFloat(discount) || 0;
+              let discountAmount = 0;
+              if (discountType === 'fixed') {
+                  discountAmount = discountValue;
+              } else { // percentage
+                  discountAmount = subtotal * (discountValue / 100);
+              }
+
+              const deliveryFee = customerDetails.isPickup ? 0 : DELIVERY_FEE;
+              const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
+              
+              const tax = subtotalAfterDiscount * TAX_RATE;
+              const total = subtotalAfterDiscount + tax + deliveryFee;
+              const orderId = `LM-${Date.now()}`;
+              
+              const order = {
+                  apiKey: apiKey,
+                  timestamp: new Date().toISOString(),
+                  orderId,
+                  customer: customerDetails.name,
+                  phone: customerDetails.phone,
+                  address: customerDetails.isPickup ? 'Pickup' : customerDetails.address,
+                  products: orderItems,
+                  subtotal,
+                  tax,
+                  total,
+                  payment_method: paymentMethod,
+                  notes,
+                  status: 'pending',
+                  discount: discountValue > 0 ? discountValue : undefined,
+                  discountType: discountValue > 0 ? discountType : undefined,
+                  deliveryFee: deliveryFee > 0 ? deliveryFee : undefined,
+              };
+              
+              try {
+                  await fetch(scriptUrl, {
+                      method: 'POST',
+                      mode: 'no-cors',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(order)
+                  });
+                  
+                  updateHistory(order);
+                  addToast('Pedido enviado con éxito!', 'success');
+                  resetOrder();
+
+              } catch (error) {
+                  console.error('Error submitting order:', error);
+                  addToast('Error al enviar pedido. Revisa tu conexión.', 'error');
+              } finally {
+                  setIsLoading(false);
+              }
+          };
+
+          const handleUpdateOrderStatus = useCallback(async (orderId, status) => {
+              if (!scriptUrl || !apiKey) {
+                  addToast('Configuración de backend no encontrada. Por favor, configura la conexión.', 'error');
+                  setIsConfigModalOpen(true);
+                  return;
+              }
+              const originalHistory = [...history];
+              
+              const updatedHistory = history.map(order =>
+                  order.orderId === orderId ? { ...order, status } : order
+              );
+              setHistory(updatedHistory);
+              
+              try {
+                  localStorage.setItem('orderHistory', JSON.stringify(updatedHistory));
+              } catch (error) {
+                   console.error("Failed to optimistically update order history in localStorage", error);
+              }
+
+              try {
+                  await fetch(scriptUrl, {
+                      method: 'POST',
+                      mode: 'no-cors',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                          action: 'updateStatus',
+                          apiKey: apiKey,
+                          orderId,
+                          status,
+                      }),
+                  });
+                  addToast('Estado del pedido actualizado.', 'success');
+              } catch (error) {
+                  console.error('Failed to sync status update:', error);
+                  addToast('Error al actualizar estado. El cambio fue revertido.', 'error');
+                  setHistory(originalHistory);
+                  try {
+                      localStorage.setItem('orderHistory', JSON.stringify(originalHistory));
+                  } catch (localError) {
+                      console.error("Failed to revert order history in localStorage", localError);
+                  }
+              }
+          }, [history, addToast, scriptUrl, apiKey]);
+
+          const handleCheckConnection = useCallback(async (urlToTest, keyToTest) => {
+              const currentUrl = urlToTest || scriptUrl;
+              const currentKey = keyToTest || apiKey;
+
+              if (!currentUrl || !currentKey) {
+                  addToast('Error: La URL del script o la Clave de API no están configuradas.', 'error');
+                  return false;
+              }
+              try {
+                  const response = await fetch(`${currentUrl}?action=ping&apiKey=${encodeURIComponent(currentKey)}`);
+                  
+                  if (!response.ok) {
+                      if (response.status === 401) {
+                          throw new Error("Unauthorized: Invalid API Key.");
+                      }
+                      throw new Error(`El servidor respondió con el estado: ${response.statusText}`);
+                  }
+                  
+                  const responseText = await response.text();
+                  let data;
+                  try {
+                      data = JSON.parse(responseText);
+                  } catch (e) {
+                      console.error("Respuesta inválida del servidor (no es JSON):", responseText);
+                      throw new Error('El servidor devolvió una respuesta inesperada.');
+                  }
+
+                  if (data.error) {
+                      throw new Error(data.error);
+                  }
+
+                  if (data.status !== 'ok') {
+                      throw new Error('La respuesta del servidor no fue la esperada.');
+                  }
+
+                  addToast('Conexión con el servidor exitosa.', 'success');
+                  return true;
+
+              } catch (error) {
+                  console.error('Error de conexión:', error);
+
+                  let errorMessage = error.message || 'No se pudo conectar.';
+                  if (typeof errorMessage === 'string' && errorMessage.includes('Invalid API Key')) {
+                      errorMessage = 'Clave de API no autorizada. Revisa la guía en la pantalla de configuración.';
+                      setConfigError('invalidApiKey');
+                      setIsConfigModalOpen(true);
+                  }
+
+                  addToast(`Error de conexión: ${errorMessage}`, 'error');
+                  return false;
+              }
+          }, [addToast, scriptUrl, apiKey]);
+
+          const handleSaveConfig = async (newUrl, newKey) => {
+              localStorage.setItem('googleScriptUrl', newUrl);
+              localStorage.setItem('googleApiKey', newKey);
+              setScriptUrl(newUrl);
+              setApiKey(newKey);
+              setIsConfigModalOpen(false);
+              
+              const connected = await handleCheckConnection(newUrl, newKey);
+              if (connected) {
+                  setIsAppReady(true);
+                  fetchHistory(newUrl, newKey);
+              } else {
+                  setIsConfigModalOpen(true);
+              }
+          };
+          
+          if (!isAppReady && !isConfigModalOpen) {
+              return (
+                  <div className="flex flex-col items-center justify-center min-h-screen bg-brand-card text-center p-4">
+                      <LogoIcon className="h-20 w-20 text-brand-red mb-4 animate-pulse" />
+                      <h1 className="text-3xl font-bold text-brand-dark mb-2">Cargando Sistema...</h1>
+                      <p className="text-brand-secondary-text max-w-md">Verificando configuración y conectando con el servidor.</p>
+                  </div>
+              );
+          }
+          
+          const renderOrderView = () => (
+               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+                  <div className="lg:col-span-2 space-y-8">
+                      <ProductSelector
+                          products={PRODUCTS}
+                          orderItems={orderItems}
+                          onSelectProduct={setConfiguringProduct}
+                          onCustomProductClick={() => setIsCreatingCustomProduct(true)}
+                      />
+                      <OrderForm customerDetails={customerDetails} setCustomerDetails={setCustomerDetails} notes={notes} setNotes={setNotes} />
+                      <OrderHistory orders={history} onEditOrder={handleEditOrder} isLoading={isHistoryLoading} />
+                  </div>
+
+                  <div ref={orderSummaryRef} className="lg:col-span-1 lg:sticky lg:top-24">
+                      <OrderSummary 
+                          orderItems={orderItems}
+                          products={allDisplayableProducts}
+                          paymentMethod={paymentMethod}
+                          setPaymentMethod={setPaymentMethod}
+                          discount={discount}
+                          setDiscount={setDiscount}
+                          discountType={discountType}
+                          setDiscountType={setDiscountType}
+                          onQuantityChange={handleQuantityChange}
+                          onSelectProduct={setConfiguringProduct}
+                          onSubmit={handleSubmitOrder}
+                          isLoading={isLoading}
+                          customerDetails={customerDetails}
+                      />
+                  </div>
+              </div>
+          );
+
+          const renderStatusView = () => (
+              <OrderStatusView 
+                  orders={history.filter(o => o.status === 'pending')}
+                  onUpdateStatus={handleUpdateOrderStatus}
+              />
+          );
+
+          return (
+              <div className="min-h-screen bg-brand-card font-sans text-brand-dark">
+                  <ToastContainer toasts={toasts} onClose={removeToast} />
+                  <ConfigurationModal
+                      isOpen={isConfigModalOpen}
+                      onSave={handleSaveConfig}
+                      onClose={() => {
+                          setIsConfigModalOpen(false);
+                          setConfigError(null);
+                      }}
+                      initialUrl={scriptUrl || ''}
+                      initialApiKey={apiKey || ''}
+                      isInitialSetup={!isAppReady}
+                      errorType={configError}
+                  />
+                  {configuringProduct && (
+                      <ProductConfigurationModal
+                          product={configuringProduct}
+                          orderItem={orderItems.find(item => item.id === configuringProduct.id)}
+                          onClose={() => setConfiguringProduct(null)}
+                          onConfirm={handleUpdateOrderItem}
+                      />
+                  )}
+                  <CustomProductModal
+                      isOpen={isCreatingCustomProduct}
+                      onClose={() => setIsCreatingCustomProduct(false)}
+                      onConfirm={handleCreateCustomProduct}
+                  />
+
+                  <header className="bg-brand-light shadow-md">
+                      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+                          <div className="flex items-center space-x-3">
+                              <LogoIcon className="h-10 w-10 text-brand-red" />
+                              <h1 className="text-2xl font-bold text-brand-dark tracking-tight">
+                                  La Markesina <span className="text-brand-red">Fast Food</span>
+                              </h1>
+                          </div>
+                           <div className="flex items-center space-x-2">
+                               {isAppReady && <ConnectionStatus onCheck={handleCheckConnection} />}
+                               <button
+                                  onClick={() => setIsConfigModalOpen(true)}
+                                  className="p-2 rounded-lg text-brand-secondary-text hover:bg-gray-100 hover:text-brand-dark transition-colors"
+                                  aria-label="Abrir configuración"
+                              >
+                                  <Cog6ToothIcon className="w-6 h-6" />
+                              </button>
+                          </div>
+                      </div>
+                  </header>
+                  
+                  {isAppReady ? (
+                      <main className="container mx-auto p-4 sm:px-6 lg:px-8 mt-6">
+                          <div className="sticky top-0 z-10 bg-brand-card py-2 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 mb-6">
+                              <div className="flex border-b border-gray-200">
+                                  <button onClick={() => setView('order')} className={`flex items-center space-x-2 px-4 py-2 text-sm font-semibold transition-colors ${view === 'order' ? 'border-b-2 border-brand-red text-brand-red' : 'text-brand-secondary-text hover:text-brand-dark'}`}>
+                                      <ClipboardDocumentListIcon className="w-5 h-5" />
+                                      <span>Crear Pedido</span>
+                                  </button>
+                                  <button onClick={() => setView('status')} className={`relative flex items-center space-x-2 px-4 py-2 text-sm font-semibold transition-colors ${view === 'status' ? 'border-b-2 border-brand-red text-brand-red' : 'text-brand-secondary-text hover:text-brand-dark'}`}>
+                                      <BellIcon className="w-5 h-5" />
+                                      <span>Pedidos</span>
+                                      {pendingOrdersCount > 0 && (
+                                          <span className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-red text-xs font-bold text-white">
+                                              {pendingOrdersCount}
+                                          </span>
+                                      )}
+                                  </button>
+                              </div>
+                          </div>
+                          
+                          <>
+                              {view === 'order' && renderOrderView()}
+                              {view === 'status' && renderStatusView()}
+                          </>
+                      </main>
+                  ) : null}
+
+                  <footer className="text-center py-6 mt-12 text-brand-secondary-text text-sm">
+                      <p>&copy; {new Date().getFullYear()} La Markesina Fast Food. Todos los derechos reservados.</p>
+                  </footer>
+              </div>
+          );
+      };
+
+      const rootElement = document.getElementById('root');
+      if (!rootElement) {
+        throw new Error("Could not find root element to mount to");
+      }
+
+      const root = ReactDOM.createRoot(rootElement);
+      root.render(
+        <React.StrictMode>
+          <App />
+        </React.StrictMode>
+      );
+    </script>
+  </body>
+</html>
